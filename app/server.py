@@ -1,8 +1,8 @@
 """Tiny standard-library HTTP service used by the Kubernetes deployment example."""
 
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 class Handler(BaseHTTPRequestHandler):
