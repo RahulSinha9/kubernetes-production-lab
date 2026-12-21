@@ -40,7 +40,7 @@ docker build -t ghcr.io/rahulsinha9/kubernetes-production-lab/sample-api:0.1.0 .
 docker push ghcr.io/rahulsinha9/kubernetes-production-lab/sample-api:0.1.0
 ```
 
-Replace the image in `k8s/production.yaml` with `image@sha256:<verified-digest>` before deployment. The policy validator intentionally rejects mutable tags.
+For production, replace the version tag in `k8s/production.yaml` with `image@sha256:<verified-digest>` after verifying the published digest. The policy validator rejects the floating `latest` tag, but a version tag can still be moved by a registry publisher; a digest is the stronger deployment pin.
 
 ```bash
 kubectl apply -f k8s/production.yaml
