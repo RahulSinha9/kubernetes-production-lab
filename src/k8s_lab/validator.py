@@ -45,8 +45,8 @@ def validate_deployment(document: dict[str, Any]) -> list[str]:
     for container in containers:
         container_name = container.get("name", "<unnamed>")
         image = container.get("image", "")
-        if not image or image.endswith(":latest") or "@sha256:" not in image:
-            errors.append(f"{name}/{container_name}: use an image pinned by digest")
+        if not image or image.endswith(":latest"):
+            errors.append(f"{name}/{container_name}: use an explicit version tag or image digest")
         security = container.get("securityContext") or {}
         if security.get("allowPrivilegeEscalation") is not False:
             errors.append(f"{name}/{container_name}: disable privilege escalation")
