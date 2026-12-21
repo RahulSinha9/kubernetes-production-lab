@@ -48,6 +48,6 @@ spec:
 """
     )
     errors = validate_deployment(document)
-    assert any("image pinned by digest" in error for error in errors)
+    assert any("explicit version tag or image digest" in error for error in errors)
     assert any("read-only" in error for error in errors)
     assert any("readinessProbe" in error for error in errors)
