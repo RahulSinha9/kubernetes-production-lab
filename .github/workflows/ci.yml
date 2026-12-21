@@ -1,0 +1,31 @@
+name: Kubernetes Lab CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Python
+        uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Install project
+        run: python -m pip install -e '.[dev]'
+      - name: Run tests
+        run: pytest -q
+      - name: Lint
+        run: ruff check .
+      - name: Validate production manifest
+        run: k8s-lab-validate k8s/production.yaml
+      - name: Build sample API image
+        run: docker build -t production-lab-api:ci .
