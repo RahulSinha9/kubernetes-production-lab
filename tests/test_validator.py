@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from k8s_lab.validator import load_documents, validate_documents, validate_deployment
+from k8s_lab.validator import load_documents, validate_deployment, validate_documents
 
 
 def test_example_manifest_passes_policy_checks() -> None:
