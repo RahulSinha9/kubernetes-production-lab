@@ -26,10 +26,18 @@ def validate_deployment(document: dict[str, Any]) -> list[str]:
     name = metadata.get("name", "<unnamed>")
     spec = document.get("spec") or {}
     replicas = spec.get("replicas", 1)
-    if not isinstance(replicas, int) or replicas < 2:
+    if not isinstance(replicas, int) or isinstance(replicas, bool) or replicas < 2:
         errors.append(f"{name}: production Deployment must request at least 2 replicas")
 
-    pod_spec = ((spec.get("template") or {}).get("spec") or {})
+    selector = ((spec.get("selector") or {}).get("matchLabels") or {})
+    pod_template = spec.get("template") or {}
+    template_labels = ((pod_template.get("metadata") or {}).get("labels") or {})
+    if not selector:
+        errors.append(f"{name}: Deployment selector.matchLabels must not be empty")
+    elif any(template_labels.get(key) != value for key, value in selector.items()):
+        errors.append(f"{name}: pod-template labels must satisfy the Deployment selector")
+
+    pod_spec = (pod_template.get("spec") or {})
     if pod_spec.get("automountServiceAccountToken") is not False:
         errors.append(f"{name}: disable automatic service-account token mounting")
 
@@ -68,13 +76,69 @@ def validate_deployment(document: dict[str, Any]) -> list[str]:
 
 
 def validate_documents(documents: list[dict[str, Any]]) -> list[str]:
-    """Validate supported Kubernetes resources in a manifest collection."""
+    """Validate workload policies and references across a manifest collection."""
     errors: list[str] = []
+    deployments: dict[tuple[str, str], dict[str, Any]] = {}
+    service_accounts: set[tuple[str, str]] = set()
+
     for document in documents:
-        if document.get("kind") == "Deployment":
+        kind = document.get("kind")
+        metadata = document.get("metadata") or {}
+        namespace = metadata.get("namespace", "default")
+        name = metadata.get("name", "<unnamed>")
+        if kind == "Deployment":
             errors.extend(validate_deployment(document))
-    if not any(document.get("kind") == "Deployment" for document in documents):
+            deployments[(namespace, name)] = document
+        elif kind == "ServiceAccount":
+            service_accounts.add((namespace, name))
+
+    if not deployments:
         errors.append("manifest collection must contain at least one Deployment")
+        return errors
+
+    for (namespace, name), deployment in deployments.items():
+        pod_spec = (((deployment.get("spec") or {}).get("template") or {}).get("spec") or {})
+        account = pod_spec.get("serviceAccountName", "default")
+        if account != "default" and (namespace, account) not in service_accounts:
+            errors.append(
+                f"{namespace}/{name}: referenced ServiceAccount {account!r} is missing "
+                "from the manifest collection"
+            )
+
+    for document in documents:
+        kind = document.get("kind")
+        metadata = document.get("metadata") or {}
+        namespace = metadata.get("namespace", "default")
+        name = metadata.get("name", "<unnamed>")
+        spec = document.get("spec") or {}
+
+        if kind == "HorizontalPodAutoscaler":
+            target = spec.get("scaleTargetRef") or {}
+            if target.get("kind") == "Deployment":
+                key = (namespace, target.get("name", ""))
+                if key not in deployments:
+                    errors.append(
+                        f"{namespace}/{name}: HPA target Deployment "
+                        f"{target.get('name', '<unnamed>')!r} was not found"
+                    )
+
+        if kind == "PodDisruptionBudget":
+            selector = ((spec.get("selector") or {}).get("matchLabels") or {})
+            matches = any(
+                dep_namespace == namespace
+                and all(
+                    (((dep.get("spec") or {}).get("selector") or {}).get("matchLabels") or {}).get(
+                        key
+                    ) == value
+                    for key, value in selector.items()
+                )
+                for (dep_namespace, _), dep in deployments.items()
+            )
+            if not selector or not matches:
+                errors.append(
+                    f"{namespace}/{name}: PDB selector must match a Deployment in the same namespace"
+                )
+
     return errors
 
 
