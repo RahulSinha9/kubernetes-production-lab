@@ -51,3 +51,64 @@ spec:
     assert any("explicit version tag or image digest" in error for error in errors)
     assert any("read-only" in error for error in errors)
     assert any("readinessProbe" in error for error in errors)
+
+
+def test_deployment_selector_must_match_pod_labels() -> None:
+    deployment = {
+        "kind": "Deployment",
+        "metadata": {"name": "api"},
+        "spec": {
+            "replicas": 2,
+            "selector": {"matchLabels": {"app": "api"}},
+            "template": {
+                "metadata": {"labels": {"app": "other"}},
+                "spec": {"containers": [{}]},
+            },
+        },
+    }
+    errors = validate_deployment(deployment)
+    assert any("pod-template labels must satisfy" in error for error in errors)
+
+
+def test_document_collection_checks_service_account_and_hpa_targets() -> None:
+    deployment = {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {"name": "api", "namespace": "apps"},
+        "spec": {
+            "replicas": 2,
+            "selector": {"matchLabels": {"app": "api"}},
+            "template": {
+                "metadata": {"labels": {"app": "api"}},
+                "spec": {"serviceAccountName": "missing", "containers": [{}]},
+            },
+        },
+    }
+    hpa = {
+        "apiVersion": "autoscaling/v2",
+        "kind": "HorizontalPodAutoscaler",
+        "metadata": {"name": "api", "namespace": "apps"},
+        "spec": {"scaleTargetRef": {"kind": "Deployment", "name": "typo"}},
+    }
+    errors = validate_documents([deployment, hpa])
+    assert any("ServiceAccount 'missing' is missing" in error for error in errors)
+    assert any("HPA target Deployment 'typo' was not found" in error for error in errors)
+
+
+def test_pdb_selector_must_match_a_deployment() -> None:
+    deployment = {
+        "kind": "Deployment",
+        "metadata": {"name": "api", "namespace": "apps"},
+        "spec": {
+            "replicas": 2,
+            "selector": {"matchLabels": {"app": "api"}},
+            "template": {"metadata": {"labels": {"app": "api"}}, "spec": {"containers": [{}]}},
+        },
+    }
+    pdb = {
+        "kind": "PodDisruptionBudget",
+        "metadata": {"name": "api", "namespace": "apps"},
+        "spec": {"selector": {"matchLabels": {"app": "worker"}}},
+    }
+    errors = validate_documents([deployment, pdb])
+    assert any("PDB selector must match a Deployment" in error for error in errors)
