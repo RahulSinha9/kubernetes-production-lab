@@ -112,3 +112,49 @@ def test_pdb_selector_must_match_a_deployment() -> None:
     }
     errors = validate_documents([deployment, pdb])
     assert any("PDB selector must match a Deployment" in error for error in errors)
+
+
+def test_service_account_must_disable_automatic_token_mounting() -> None:
+    deployment = {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {"name": "api", "namespace": "apps"},
+        "spec": {
+            "replicas": 2,
+            "selector": {"matchLabels": {"app": "api"}},
+            "template": {
+                "metadata": {"labels": {"app": "api"}},
+                "spec": {
+                    "serviceAccountName": "api",
+                    "automountServiceAccountToken": False,
+                    "securityContext": {
+                        "runAsNonRoot": True,
+                        "seccompProfile": {"type": "RuntimeDefault"},
+                    },
+                    "containers": [{
+                        "name": "api",
+                        "image": "example/api:1.0",
+                        "securityContext": {
+                            "runAsNonRoot": True,
+                            "allowPrivilegeEscalation": False,
+                            "readOnlyRootFilesystem": True,
+                            "capabilities": {"drop": ["ALL"]},
+                        },
+                        "resources": {
+                            "requests": {"cpu": "100m", "memory": "64Mi"},
+                            "limits": {"cpu": "200m", "memory": "128Mi"},
+                        },
+                        "readinessProbe": {"httpGet": {"path": "/readyz", "port": 8080}},
+                        "livenessProbe": {"httpGet": {"path": "/healthz", "port": 8080}},
+                    }],
+                },
+            },
+        },
+    }
+    service_account = {
+        "apiVersion": "v1",
+        "kind": "ServiceAccount",
+        "metadata": {"name": "api", "namespace": "apps"},
+    }
+    errors = validate_documents([deployment, service_account])
+    assert any("ServiceAccount must disable automatic token mounting" in error for error in errors)
