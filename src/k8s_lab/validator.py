@@ -91,6 +91,10 @@ def validate_documents(documents: list[dict[str, Any]]) -> list[str]:
             deployments[(namespace, name)] = document
         elif kind == "ServiceAccount":
             service_accounts.add((namespace, name))
+            if document.get("automountServiceAccountToken") is not False:
+                errors.append(
+                    f"{namespace}/{name}: ServiceAccount must disable automatic token mounting"
+                )
 
     if not deployments:
         errors.append("manifest collection must contain at least one Deployment")
