@@ -158,3 +158,60 @@ def test_service_account_must_disable_automatic_token_mounting() -> None:
     }
     errors = validate_documents([deployment, service_account])
     assert any("ServiceAccount must disable automatic token mounting" in error for error in errors)
+
+
+def test_pdb_selector_supports_match_expressions_against_pod_labels() -> None:
+    deployment = {
+        "kind": "Deployment",
+        "metadata": {"name": "api", "namespace": "apps"},
+        "spec": {
+            "replicas": 2,
+            "selector": {"matchLabels": {"app": "api"}},
+            "template": {
+                "metadata": {"labels": {"app": "api", "tier": "backend", "environment": "prod"}},
+                "spec": {"containers": [{}]},
+            },
+        },
+    }
+    pdb = {
+        "kind": "PodDisruptionBudget",
+        "metadata": {"name": "api", "namespace": "apps"},
+        "spec": {
+            "selector": {
+                "matchExpressions": [
+                    {"key": "tier", "operator": "In", "values": ["backend", "worker"]},
+                    {"key": "environment", "operator": "NotIn", "values": ["dev"]},
+                    {"key": "app", "operator": "Exists"},
+                    {"key": "legacy", "operator": "DoesNotExist"},
+                ]
+            }
+        },
+    }
+
+    assert validate_documents([deployment, pdb]) == []
+
+
+def test_pdb_selector_expression_must_match_pod_template_labels() -> None:
+    deployment = {
+        "kind": "Deployment",
+        "metadata": {"name": "api", "namespace": "apps"},
+        "spec": {
+            "replicas": 2,
+            "selector": {"matchLabels": {"app": "api"}},
+            "template": {"metadata": {"labels": {"app": "api", "tier": "backend"}}, "spec": {"containers": [{}]}},
+        },
+    }
+    pdb = {
+        "kind": "PodDisruptionBudget",
+        "metadata": {"name": "api", "namespace": "apps"},
+        "spec": {
+            "selector": {
+                "matchExpressions": [
+                    {"key": "tier", "operator": "In", "values": ["frontend"]}
+                ]
+            }
+        },
+    }
+
+    errors = validate_documents([deployment, pdb])
+    assert any("PDB selector must match a Deployment" in error for error in errors)
