@@ -75,6 +75,44 @@ def validate_deployment(document: dict[str, Any]) -> list[str]:
     return errors
 
 
+def selector_matches(labels: dict[str, Any], selector: dict[str, Any]) -> bool:
+    """Return whether pod labels satisfy a Kubernetes LabelSelector subset."""
+    match_labels = selector.get("matchLabels") or {}
+    if not isinstance(match_labels, dict):
+        return False
+    if any(labels.get(key) != value for key, value in match_labels.items()):
+        return False
+
+    expressions = selector.get("matchExpressions") or []
+    if not isinstance(expressions, list):
+        return False
+    for expression in expressions:
+        if not isinstance(expression, dict):
+            return False
+        key = expression.get("key")
+        operator = expression.get("operator")
+        values = expression.get("values") or []
+        if not isinstance(key, str) or not key or not isinstance(values, list):
+            return False
+        present = key in labels
+        value = labels.get(key)
+        if operator == "In":
+            if not values or not present or value not in values:
+                return False
+        elif operator == "NotIn":
+            if not values or (present and value in values):
+                return False
+        elif operator == "Exists":
+            if values or not present:
+                return False
+        elif operator == "DoesNotExist":
+            if values or present:
+                return False
+        else:
+            return False
+    return True
+
+
 def validate_documents(documents: list[dict[str, Any]]) -> list[str]:
     """Validate workload policies and references across a manifest collection."""
     errors: list[str] = []
@@ -130,11 +168,11 @@ def validate_documents(documents: list[dict[str, Any]]) -> list[str]:
             selector = ((spec.get("selector") or {}).get("matchLabels") or {})
             matches = any(
                 dep_namespace == namespace
-                and all(
-                    (((dep.get("spec") or {}).get("selector") or {}).get("matchLabels") or {}).get(
-                        key
-                    ) == value
-                    for key, value in selector.items()
+                and selector_matches(
+                    ((((dep.get("spec") or {}).get("template") or {}).get("metadata") or {}).get(
+                        "labels"
+                    ) or {}),
+                    spec.get("selector") or {},
                 )
                 for (dep_namespace, _), dep in deployments.items()
             )
