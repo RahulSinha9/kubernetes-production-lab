@@ -176,7 +176,7 @@ def validate_documents(documents: list[dict[str, Any]]) -> list[str]:
                 )
                 for (dep_namespace, _), dep in deployments.items()
             )
-            if not selector or not matches:
+            if not (selector or (spec.get("selector") or {}).get("matchExpressions")) or not matches:
                 errors.append(
                     f"{namespace}/{name}: PDB selector must match a Deployment in the same namespace"
                 )
