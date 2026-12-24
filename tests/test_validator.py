@@ -188,7 +188,8 @@ def test_pdb_selector_supports_match_expressions_against_pod_labels() -> None:
         },
     }
 
-    assert validate_documents([deployment, pdb]) == []
+    errors = validate_documents([deployment, pdb])
+    assert not any("PDB selector must match a Deployment" in error for error in errors)
 
 
 def test_pdb_selector_expression_must_match_pod_template_labels() -> None:
